@@ -1,13 +1,24 @@
-# Reng — демо сайта автосервиса
+# Шаблон демо-сайта для автосервиса
 
-Три варианта дизайна. Чистые HTML, CSS и JS, без сборки и зависимостей.
+Три варианта дизайна на нейтральных образцах. Чистые HTML, CSS и JS, без сборки и зависимостей.
 
 | Адрес | Что это |
 |---|---|
-| `/` | выбор дизайна |
+| `/` | выбор варианта |
 | `/graphite/` | A «Графит и золото» |
 | `/navy/` | B «Синий и серебро» |
 | `/emerald/` | C «Изумруд и шампань» |
+
+## Как отправлять демо
+
+Ссылку можно слать всем как есть. Чтобы в плашке было имя, добавьте `?for=Имя`:
+`https://<сайт>.netlify.app/?for=Андрея`
+
+Имя пишите в родительном падеже («для кого?»): скрипт его не склоняет.
+
+Имя обрезается до 60 символов и сохраняется при переходах между страницами.
+
+В демо ничего не отправляется: кнопки звонка и WhatsApp показывают окно-заглушку, форма — демо-сообщение, вместо карты блок-заглушка.
 
 ## Посмотреть локально
 
@@ -16,65 +27,98 @@ python3 -m http.server 8000
 ```
 
 Откройте http://localhost:8000. Двойным кликом по файлу сайт не откроется: пути начинаются от корня.
-Отправка формы локально не работает (покажется сообщение об ошибке), она заработает только на Netlify.
 
-## Опубликовать на Netlify
+## Подключить шаблон в Netlify
 
-1. Зайдите на https://app.netlify.com.
-2. **Add new site → Import an existing project → GitHub**, выберите репозиторий.
-3. Build command оставьте пустой, Publish directory — `.` (уже задано в `netlify.toml`). Нажмите **Deploy**.
-4. Имя сайта: **Site configuration → Change site name** → `reng-demo`. Получится `reng-demo.netlify.app`.
-5. Включите формы: раздел **Forms → Enable form detection**, затем **Deploys → Trigger deploy → Deploy site**. Без повторного деплоя заявки приниматься не будут.
-6. Отправьте тестовую заявку с опубликованного сайта.
+1. https://app.netlify.com → **Add new site → Import an existing project → GitHub** → этот репозиторий.
+2. Ветка для деплоя — та, что есть в репозитории (`template` или `main`). Build command пустой, Publish directory `.` (задано в `netlify.toml`). **Deploy**.
+3. **Site configuration → Change site name** → `autoservice-template`.
 
-Если имя `reng-demo` занято, возьмите другое и замените `https://reng-demo.netlify.app` в тегах `og:url` и `og:image` в четырёх файлах `index.html`, иначе в мессенджере не будет картинки.
+Если имя занято, замените `https://autoservice-template.netlify.app` в тегах `og:url` и `og:image` во всех четырёх `index.html`, иначе в мессенджере не будет картинки.
 
-## Где смотреть заявки
+## Как сделать сайт под нового клиента
 
-**Netlify → ваш сайт → Forms → zapis.** Письма на почту включаются в настройках уведомлений форм (**Form notifications → Add notification → Email**).
-Поле `design` показывает, из какого варианта пришла заявка, `calculation` — расчёт из калькулятора.
+### 1. Клонировать
 
-## Поменять тексты, цены, контакты
+```bash
+git clone https://github.com/<ваш-логин>/autoservice-template.git client-site
+cd client-site
+git remote rename origin template
+```
 
-Всё лежит в [`shared/content.js`](shared/content.js). Блоки с пометкой «образец для демо» нужно заменить на данные клиента: цены, показатели, отзывы, команду, ответы FAQ, галерею.
+Дальше создайте для клиента отдельный репозиторий.
 
-Шапка и первый экран продублированы в HTML, чтобы показываться сразу. Скрипт подменяет эти тексты значениями из `content.js`, но при смене **телефона, заголовка hero или названия** поправьте их и в `index.html`, иначе на долю секунды будет виден старый текст. Теги `title`, `description` и Open Graph меняются только в HTML: мессенджеры не выполняют скрипты.
+### 2. Тексты и данные: `shared/content.js`
 
-Кнопки «Позвонить» (атрибут `data-call`) на телефонах и планшетах набирают номер, а на компьютере открывают WhatsApp с подписью `ui.callDesktop`.
+Пройдите по всем блокам с комментарием `// ЗАМЕНИТЬ под клиента`. Пометки «образец» у отзывов убираются вместе с `reviews.sampleTag` (и `· ${cfg.sampleTag}` в `renderReviews` в `shared/app.js`).
+Плашку выключает `demo.showBanner: false`.
 
-Выключить верхнюю плашку: в `content.js` поставьте `demo.showBanner: false`.
+Часть текстов продублирована в HTML, чтобы первый экран был виден сразу: поправьте заголовок, город и номер в `index.html` каждого варианта, а также `title`, `description` и Open Graph (их мессенджеры читают только из HTML).
 
-Если добавляете новое поле в форму, добавьте его и в скрытую форму `name="zapis"` внизу каждой страницы варианта.
+### 3. Логотип и фото
 
-## Заменить картинки на фото
-
-1. Положите фото в `assets/` (лучше WebP или JPG, ширина до 1600px, до 200–300 КБ).
-2. Поменяйте путь в `content.js`, например `'assets/work-1.svg'` → `'assets/work-1.jpg'`, и обновите `alt`.
+- Логотип: замените `assets/logo.svg` (около 150×32, светлый для тёмного фона) или поменяйте путь в `contacts.logo`. В HTML поправьте `alt` и `src`.
+- Значки: `assets/favicon.svg`, `assets/apple-touch-icon.png`, картинка для мессенджеров `assets/og-image.png`.
+- Фото: положите в `assets/` (WebP или JPG, до 1600px) и поменяйте пути в `content.js`.
 
 | Что | Где в content.js | Пропорции |
 |---|---|---|
 | Фон первого экрана A и B | `hero.graphite.image`, `hero.navy.image` | 16:10 |
 | Арка первого экрана C | `hero.emerald.image` | 4:5 |
-| Галерея | `works.items[].image` | 4:3, главный объект по центру |
-| До и после | `works.compare.before.image`, `after.image` | 16:10, оба кадра с одной точки |
+| Галерея | `works.items[].image` | 4:3 |
+| До и после | `works.compare.before.image`, `after.image` | 16:10 |
 | Команда | `team.items[].image` | 4:5 |
 
-Цветная тонировка применяется только к SVG-заглушкам, фотографии показываются как есть.
-Для первого экрана замените путь ещё и в `src` внутри нужного `index.html`.
-Превью на странице выбора (`assets/preview-*.jpg`) и `assets/og-image.png` — статичные картинки, после замены фото их стоит переснять.
+Для первого экрана замените путь и в `src` внутри `index.html` варианта. Превью на странице выбора (`assets/preview-*.jpg`) — скриншоты, их стоит переснять.
 
-## Обновить сайт
+### 4. Цвета
 
-```bash
-git add -A
-git commit -m "feat: обновил контент"
-git push
+CSS-переменные в блоке `:root` в начале `graphite/style.css`, `navy/style.css`, `emerald/style.css`: `--bg`, `--card`, `--accent`, `--accent-text`, `--btn-bg`, `--btn-text`, `--text`, `--muted`, `--line`. `--tint` тонирует только SVG-заглушки.
+
+## Где лежат заглушки и как вернуть боевые функции
+
+| Заглушка | Где в коде | Как вернуть |
+|---|---|---|
+| Телефон и WhatsApp | `contacts.phoneHref`, `contacts.whatsapp` в `shared/content.js`; окно — `initStub` в `shared/app.js`, ссылки `href="#stub"` в HTML | заполнить обе строки |
+| Форма | `renderForm` в `shared/app.js`, ветка `!window.SITE_SEND` | раздел ниже |
+| Карта | `contactsSection.mapQuery` в `shared/content.js`; `renderMap` в `shared/app.js` | вписать адрес |
+
+### Телефон и WhatsApp
+
+```js
+phoneHref: 'tel:+7XXXXXXXXXX',
+whatsapp: 'https://wa.me/7XXXXXXXXXX',
 ```
 
-Netlify опубликует изменения сам.
+Скрипт сам подставит ссылки во все кнопки и уберёт окно-заглушку. На компьютере кнопки «Позвонить» станут «Написать в WhatsApp». Там же поменяйте `phone` (номер текстом).
 
-## Перед настоящим запуском
+### Карта
 
-- Подтвердить у клиента все образцы, гарантию «до 12 месяцев», обещание «перезвоним в течение 15 минут» и остальные преимущества.
-- Форма собирает имя и телефон: нужны политика обработки персональных данных и согласие (152-ФЗ). Netlify хранит данные за пределами России, для рабочего сайта приём заявок стоит перенести.
+```js
+mapQuery: 'Город, улица, дом',
+```
+
+Появятся виджет Яндекс Карт и ссылка «Построить маршрут». Бесплатный виджет может показывать рекламу.
+
+### Вернуть приём заявок (Netlify Forms)
+
+1. В трёх `index.html` вариантов добавьте рядом с `app.js`:
+   ```html
+   <script src="/shared/send-netlify.js" defer></script>
+   ```
+2. Туда же, перед `</body>`, скрытое описание формы. Netlify находит формы только в статическом HTML:
+   ```html
+   <form name="zapis" method="POST" data-netlify="true" netlify-honeypot="bot-field" hidden>
+     <input name="bot-field"><input name="design"><input name="calculation">
+     <input name="name"><input name="phone" type="tel"><input name="car">
+     <input name="service"><input name="time"><textarea name="comment"></textarea>
+   </form>
+   ```
+3. В Netlify: **Forms → Enable form detection**, затем **Deploys → Trigger deploy**. Заявки: **Forms → zapis**, письма — **Form notifications**.
+4. Отправьте тестовую заявку. Уведомления в WhatsApp Netlify сам не шлёт, нужна отдельная интеграция.
+
+## Перед запуском сайта клиента
+
+- Заменить все образцы: цены, гарантию, отзывы, команду, показатели, ответы FAQ.
+- Форма собирает имя и телефон: нужны согласие и политика по 152-ФЗ. Netlify хранит данные за пределами России, для рабочего сайта выберите другой приём заявок.
 - Убрать `noindex` (в HTML и `netlify.toml`) и `Disallow: /` в `robots.txt`.

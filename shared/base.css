@@ -38,15 +38,18 @@ address { font-style: normal; }
   background: var(--banner-bg); color: var(--banner-text);
 }
 .demo-banner-title { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; column-gap: 12px; }
-.demo-banner-title span { font-size: .85rem; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; }
-.demo-banner-title strong { font-family: var(--font-head); font-size: clamp(1.6rem, 1rem + 2.6vw, 2.5rem); font-weight: 700; line-height: 1.15; }
+.demo-banner-title { min-width: 0; max-width: 100%; }
+.demo-banner-title span { font-size: .85rem; font-weight: 600; }
+.demo-banner.has-name .demo-banner-title span { text-transform: uppercase; letter-spacing: .1em; }
+.demo-banner-title strong { font-family: var(--font-head); font-size: clamp(1.6rem, 1rem + 2.6vw, 2.5rem); font-weight: 700; line-height: 1.15; min-width: 0; overflow-wrap: anywhere; }
 .demo-banner a { position: relative; font-weight: 700; text-underline-offset: 3px; white-space: nowrap; }
 .demo-banner a::after { content: ""; position: absolute; inset: -13px -8px; }
 
 /* ---------- Шапка и меню ---------- */
 .site-header { position: sticky; top: 0; z-index: 40; height: var(--header-h); border-bottom: 1px solid var(--line); background: var(--bg); }
 .header-inner { display: flex; align-items: center; gap: 10px; height: 100%; }
-.logo { display: inline-flex; align-items: center; min-height: 44px; margin-right: auto; text-decoration: none; font-family: var(--font-head); font-size: 1.4rem; font-weight: 700; letter-spacing: .18em; }
+.logo { display: inline-flex; align-items: center; min-height: 44px; margin-right: auto; }
+.logo img { width: 136px; height: auto; }
 .header-call { min-height: 44px; padding: 8px 16px; font-size: .875rem; }
 .burger { display: grid; place-items: center; width: 48px; height: 48px; background: none; border: 1px solid var(--line); border-radius: var(--radius); }
 .menu {
@@ -214,7 +217,6 @@ address { font-style: normal; }
   .form { grid-template-columns: 1fr 1fr; }
   .form > :not(.field), .form > .field--f-comment { grid-column: 1 / -1; }
 }
-.honeypot { position: absolute; left: -9999px; }
 .form-calc { display: grid; gap: 4px; padding: 16px; border: 1px dashed var(--accent); border-radius: var(--radius); font-size: .92rem; }
 .form-failure:empty { display: none; }
 .form-failure { padding: 16px; border: 1px solid var(--danger); border-radius: var(--radius); }
@@ -244,7 +246,7 @@ address { font-style: normal; }
 .site-footer { border-top: 1px solid var(--line); padding-block: 48px; }
 .footer-grid { display: grid; gap: 20px; }
 @media (min-width: 900px) { .footer-grid { grid-template-columns: 1fr 1fr 1fr; align-items: start; gap: 40px; } }
-.footer-logo { font-family: var(--font-head); font-size: 1.6rem; font-weight: 700; letter-spacing: .18em; }
+.footer-logo img { width: 150px; height: auto; }
 .site-footer address { display: grid; justify-items: start; color: var(--muted); }
 .site-footer address a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); }
 .footer-note { color: var(--muted); font-size: .85rem; }
@@ -260,7 +262,11 @@ address { font-style: normal; }
 .mobile-bar.is-hidden { transform: translateY(110%); }
 @media (max-width: 767px) { .site-footer { padding-bottom: calc(120px + env(safe-area-inset-bottom)); } }
 @media (min-width: 768px) { .mobile-bar { display: none; } }
-@media (max-width: 379px) { .logo { font-size: 1.2rem; } .header-call { padding-inline: 12px; } }
+@media (max-width: 419px) {
+  .logo img { width: 124px; }
+  .btn.header-call { width: 48px; padding: 0; gap: 0; }
+  .header-call span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 /* ---------- Анимации ---------- */
 .reveal { opacity: 0; transform: var(--reveal-from, translateY(24px)); }
@@ -274,3 +280,9 @@ address { font-style: normal; }
   .reveal { opacity: 1; transform: none; filter: none; }
   .btn:hover { transform: none; }
 }
+
+/* ---------- Окно-заглушка вместо звонка и чата ---------- */
+.stub { width: min(100% - 32px, 420px); margin: auto; padding: 0; background: var(--card); color: var(--text); border: 1px solid var(--accent); border-radius: var(--radius); }
+.stub::backdrop { background: rgba(0, 0, 0, .7); }
+.stub-body { display: grid; gap: 20px; padding: 28px; text-align: center; }
+.stub-body p { font-family: var(--font-head); font-size: 1.3rem; line-height: 1.35; }

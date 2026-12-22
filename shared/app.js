@@ -2,12 +2,12 @@
 (function () {
   'use strict';
 
-  const C = window.RENG;
+  const C = window.SITE;
   if (!C) return;
 
   const ROOT = '/';
   const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const SEND_TIMEOUT_MS = 12000;
+  const STUB = '#stub'; // ссылка-заглушка вместо звонка и чата
   const DESKTOP_QUERY = '(min-width: 1024px)';
 
   const ICONS = {
@@ -65,7 +65,7 @@
     el.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
   }
 
-  const prefill = (detail) => document.dispatchEvent(new CustomEvent('reng:prefill', { detail }));
+  const prefill = (detail) => document.dispatchEvent(new CustomEvent('demo:prefill', { detail }));
 
   /* ---------- Статичная разметка (шапка, hero) синхронизируется с content.js ---------- */
 
@@ -74,7 +74,7 @@
       const value = lookup(el.dataset.text);
       if (typeof value === 'string' && el.textContent !== value) el.textContent = value;
     });
-    document.querySelectorAll('[data-tel]').forEach((el) => el.setAttribute('href', C.contacts.phoneHref));
+    document.querySelectorAll('[data-tel]').forEach((el) => el.setAttribute('href', C.contacts.phoneHref || STUB));
     document.querySelectorAll('[data-src]').forEach((el) => {
       const value = lookup(el.dataset.src);
       if (!value) return;
@@ -267,7 +267,7 @@
           h('p', { class: 'stars', role: 'img', 'aria-label': cfg.ratingLabel.replace('{n}', r.rating) },
             Array.from({ length: r.rating }, () => icon('star', 'star'))),
           h('blockquote', {}, h('p', {}, r.text)),
-          h('p', { class: 'review-author' }, h('strong', {}, r.name), h('span', {}, r.car)))))));
+          h('p', { class: 'review-author' }, h('strong', {}, r.name), h('span', {}, `${r.car} · ${cfg.sampleTag}`)))))));
   }
 
   // Если список прокручивается по горизонтали, он должен быть доступен с клавиатуры
@@ -385,35 +385,19 @@
     };
   }
 
+  // Блок «Ваш расчёт» над полями формы
   function calcAttachment() {
-    const input = h('input', { type: 'hidden', name: 'calculation' });
+    let value = '';
     const text = h('p', {});
-    const set = (value) => {
-      input.value = value;
-      text.textContent = value;
-      box.hidden = !value;
+    const set = (next) => {
+      value = next;
+      text.textContent = next;
+      box.hidden = !next;
     };
     const box = h('div', { class: 'form-calc', hidden: true },
       h('strong', {}, C.form.calcTitle), text,
       h('button', { type: 'button', class: 'link-button', onclick: () => set('') }, C.form.calcRemove));
-    return { input, box, set };
-  }
-
-  // Netlify Forms: поля должны совпадать со скрытой формой name="zapis" в HTML
-  async function postForm(form) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
-    try {
-      const response = await fetch(window.location.pathname, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams(new FormData(form)).toString(),
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    } finally {
-      clearTimeout(timer);
-    }
+    return { box, set, get: () => value };
   }
 
   function renderForm(root) {
@@ -425,11 +409,7 @@
     const failure = h('div', { class: 'form-failure', role: 'alert' });
     const success = h('div', { class: 'form-success', role: 'status', tabindex: '-1' });
 
-    const form = h('form', { class: 'form', name: 'zapis', method: 'POST', 'data-netlify': 'true', 'netlify-honeypot': 'bot-field', novalidate: true, 'data-reveal': true },
-      h('input', { type: 'hidden', name: 'form-name', value: 'zapis' }),
-      h('input', { type: 'hidden', name: 'design', value: document.body.dataset.variant || '' }),
-      calc.input,
-      h('p', { class: 'honeypot', 'aria-hidden': 'true' }, h('label', {}, 'Не заполняйте это поле', h('input', { name: 'bot-field', tabindex: '-1', autocomplete: 'off' }))),
+    const form = h('form', { class: 'form', novalidate: true, 'data-reveal': true },
       calc.box,
       field('f-name', cfg.name, name),
       field('f-phone', cfg.phone, phone),
@@ -453,10 +433,10 @@
       form.hidden = false;
     }
 
-    function showSuccess() {
+    function showResult(message) {
       success.replaceChildren(
         icon('check', 'success-icon'),
-        h('p', {}, cfg.success),
+        h('p', {}, message),
         h('button', { type: 'button', class: 'btn btn--ghost', onclick: () => { showForm(); name.focus(); } }, cfg.again));
       form.reset();
       calc.set('');
@@ -466,7 +446,7 @@
     }
 
     function showFailure() {
-      failure.replaceChildren(h('p', {}, cfg.error), h('a', { href: C.contacts.phoneHref, class: 'form-failure-phone' }, C.contacts.phone));
+      failure.replaceChildren(h('p', {}, cfg.error), h('a', { href: C.contacts.phoneHref || STUB, class: 'form-failure-phone' }, C.contacts.phone));
     }
 
     form.addEventListener('submit', async (event) => {
@@ -475,11 +455,13 @@
       failure.replaceChildren();
       const invalid = validate();
       if (invalid) { invalid.focus(); return; }
+      // Демо: данные никуда не уходят и не сохраняются. Отправку даёт shared/send-netlify.js
+      if (!window.SITE_SEND) { showResult(cfg.demoMessage); return; }
       submit.disabled = true;
       submit.textContent = cfg.sending;
       try {
-        await postForm(form);
-        showSuccess();
+        await window.SITE_SEND(form, { design: document.body.dataset.variant || '', calculation: calc.get() });
+        showResult(cfg.success);
       } catch (error) {
         console.error('Не удалось отправить заявку:', error);
         showFailure();
@@ -489,7 +471,7 @@
       }
     });
 
-    document.addEventListener('reng:prefill', (event) => {
+    document.addEventListener('demo:prefill', (event) => {
       const { serviceId, calc: summary } = event.detail;
       const found = C.services.items.find((s) => s.id === serviceId);
       showForm();
@@ -509,7 +491,6 @@
   function renderContacts(root) {
     const cfg = C.contactsSection;
     const info = C.contacts;
-    const query = encodeURIComponent(cfg.mapQuery);
     const row = (label, value) => h('div', { class: 'contact-row' }, h('dt', {}, label), h('dd', {}, value));
     root.append(h('div', { class: 'container' },
       sectionHead(cfg, root.id),
@@ -517,25 +498,35 @@
         h('div', { class: 'contacts-info', 'data-reveal': true },
           h('dl', {},
             row(cfg.addressLabel, `${info.city}, ${info.address}`),
-            row(cfg.phoneLabel, h('a', { href: info.phoneHref }, info.phone)),
+            row(cfg.phoneLabel, h('a', { href: info.phoneHref || STUB }, info.phone)),
             row(cfg.hoursLabel, info.hours)),
           h('div', { class: 'contacts-actions' },
-            h('a', { class: 'btn btn--primary', href: info.whatsapp, target: '_blank', rel: 'noopener' }, cfg.whatsapp),
-            h('a', { class: 'btn btn--ghost', href: info.phoneHref, 'data-call': 'duplicate' }, C.ui.call))),
-        h('div', { class: 'map-wrap', 'data-reveal': true },
-          h('div', { class: 'map' },
-            h('p', { class: 'map-fallback' }, cfg.mapFallback),
-            h('iframe', { src: `https://yandex.ru/map-widget/v1/?text=${query}&z=16`, title: cfg.mapTitle, loading: 'lazy', allowfullscreen: true })),
-          h('a', { class: 'map-link', href: `https://yandex.ru/maps/?text=${query}`, target: '_blank', rel: 'noopener' }, cfg.route)))));
+            h('a', { class: 'btn btn--primary', href: info.whatsapp || STUB, target: info.whatsapp ? '_blank' : null, rel: info.whatsapp ? 'noopener' : null }, cfg.whatsapp),
+            h('a', { class: 'btn btn--ghost', href: info.phoneHref || STUB, 'data-call': 'duplicate' }, C.ui.call))),
+        renderMap())));
+  }
+
+  // Без mapQuery в content.js показывается заглушка и нет запросов к Яндексу
+  function renderMap() {
+    const cfg = C.contactsSection;
+    if (!cfg.mapQuery) {
+      return h('div', { class: 'map-wrap', 'data-reveal': true }, h('div', { class: 'map' }, h('p', { class: 'map-fallback' }, cfg.mapPlaceholder)));
+    }
+    const query = encodeURIComponent(cfg.mapQuery);
+    return h('div', { class: 'map-wrap', 'data-reveal': true },
+      h('div', { class: 'map' },
+        h('p', { class: 'map-fallback' }, cfg.mapFallback),
+        h('iframe', { src: `https://yandex.ru/map-widget/v1/?text=${query}&z=16`, title: cfg.mapTitle, loading: 'lazy', allowfullscreen: true })),
+      h('a', { class: 'map-link', href: `https://yandex.ru/maps/?text=${query}`, target: '_blank', rel: 'noopener' }, cfg.route));
   }
 
   function renderFooter(root) {
     const info = C.contacts;
     root.append(h('div', { class: 'container footer-grid' },
-      h('p', { class: 'footer-logo' }, info.logo),
+      h('p', { class: 'footer-logo' }, h('img', { src: asset(info.logo), alt: info.name, width: 150, height: 32 })),
       h('address', {},
         h('span', {}, `${info.city}, ${info.address}`),
-        h('a', { href: info.phoneHref }, info.phone),
+        h('a', { href: info.phoneHref || STUB }, info.phone),
         h('span', {}, info.hours)),
       h('p', { class: 'footer-note' }, C.footer.note)));
   }
@@ -637,8 +628,9 @@
     document.querySelectorAll('[data-call]').forEach((el) => {
       const label = el.querySelector('span') || el;
       label.textContent = desktop ? C.ui.callDesktop : C.ui.call;
-      el.setAttribute('href', desktop ? C.contacts.whatsapp : C.contacts.phoneHref);
-      if (desktop) {
+      const target = desktop ? C.contacts.whatsapp : C.contacts.phoneHref;
+      el.setAttribute('href', target || STUB);
+      if (desktop && target) {
         el.setAttribute('target', '_blank');
         el.setAttribute('rel', 'noopener');
       } else {
@@ -653,6 +645,50 @@
   function initCallButtons() {
     applyCallMode();
     window.matchMedia(MOUSE_QUERY).addEventListener('change', applyCallMode);
+  }
+
+  /* ---------- Плашка с именем из ?for= ---------- */
+
+  function readName() {
+    const raw = new URLSearchParams(window.location.search).get(C.demo.nameParam) || '';
+    const clean = raw.replace(/[\p{C}\s]+/gu, ' ').trim();
+    return Array.from(clean).slice(0, C.demo.nameMaxLength).join('').trim();
+  }
+
+  function initBanner(name) {
+    document.querySelectorAll('[data-banner]').forEach((banner) => {
+      banner.classList.toggle('has-name', Boolean(name));
+      banner.querySelector('[data-banner-text]').textContent = name ? C.demo.forText : C.demo.bannerText;
+      const strong = banner.querySelector('[data-banner-name]');
+      strong.textContent = name; // только textContent: имя приходит из адреса
+      strong.hidden = !name;
+    });
+  }
+
+  // Переносим ?for= на внутренние ссылки между страницами
+  function keepName(name) {
+    if (!name) return;
+    document.querySelectorAll('a[href^="/"]').forEach((link) => {
+      const url = new URL(link.getAttribute('href'), window.location.origin);
+      url.searchParams.set(C.demo.nameParam, name);
+      link.setAttribute('href', url.pathname + url.search + url.hash);
+    });
+  }
+
+  /* ---------- Окно вместо звонка и чата ---------- */
+
+  function initStub() {
+    const dialog = h('dialog', { class: 'stub', 'aria-labelledby': 'stub-text' },
+      h('form', { method: 'dialog', class: 'stub-body' },
+        h('p', { id: 'stub-text' }, C.stub.text),
+        h('button', { class: 'btn btn--primary', autofocus: true }, C.stub.close)));
+    document.body.append(dialog);
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+    document.addEventListener('click', (event) => {
+      if (!event.target.closest(`a[href="${STUB}"]`)) return;
+      event.preventDefault();
+      if (!dialog.open) dialog.showModal();
+    });
   }
 
   function init() {
@@ -671,6 +707,10 @@
     initMobileBar();
     initScrollers();
     initCallButtons();
+    initStub();
+    const name = readName();
+    initBanner(name);
+    keepName(name);
     // Ссылка вида /navy/#zapis: после отрисовки секций повторяем прокрутку
     const target = window.location.hash && document.getElementById(window.location.hash.slice(1));
     if (target) target.scrollIntoView();
