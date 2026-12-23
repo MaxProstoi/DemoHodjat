@@ -1,4 +1,4 @@
-/* Логика всех вариантов: разметка секций строится из shared/content.js */
+/* Логіка всіх варіантів: розмітка секцій будується з shared/content.js */
 (function () {
   'use strict';
 
@@ -7,7 +7,7 @@
 
   const ROOT = '/';
   const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const STUB = '#stub'; // ссылка-заглушка вместо звонка и чата
+  const STUB = '#stub'; // посилання-заглушка замість дзвінка та месенджера
   const DESKTOP_QUERY = '(min-width: 1024px)';
 
   const ICONS = {
@@ -20,9 +20,12 @@
     star: '<path fill="currentColor" stroke="none" d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1-4.5-4.3 6.1-.8z"/>',
     arrows: '<path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/>',
     check: '<path d="M4 12.5l5 5L20 6.5"/>',
+    card: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h3"/>',
+    phone: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+    cash: '<rect x="3" y="7" width="18" height="10" rx="1.5"/><circle cx="12" cy="12" r="2.5"/>',
   };
 
-  /* ---------- Утилиты ---------- */
+  /* ---------- Утиліти ---------- */
 
   function h(tag, props, ...children) {
     const el = document.createElement(tag);
@@ -37,18 +40,25 @@
 
   function icon(name, className) {
     const wrap = h('span', { class: className || 'icon', 'aria-hidden': 'true' });
-    // Только статичные строки из ICONS, внешних данных здесь нет
+    // Лише статичні рядки з ICONS, зовнішніх даних тут немає
     wrap.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">${ICONS[name] || ''}</svg>`;
     return wrap;
   }
 
   const lookup = (path) => path.split('.').reduce((node, key) => (node ? node[key] : undefined), C);
   const asset = (path) => (/^(https?:)?\/\//.test(path) || path.startsWith('/') ? path : ROOT + path);
-  const money = (value) => `${value.toLocaleString('ru-RU')} ₽`;
+  // Гривня за стандартом uk-UA: «1 250 ₴»
+  const moneyFormat = new Intl.NumberFormat(C.locale, { style: 'currency', currency: C.currency, maximumFractionDigits: 0 });
+  const numberFormat = new Intl.NumberFormat(C.locale, { maximumFractionDigits: 0 });
+  // Старіші браузери пишуть «грн» замість знака гривні, тому підставляємо ₴ самі
+  const money = (value) => moneyFormat.formatToParts(value).map((part) => (part.type === 'currency' ? '₴' : part.value)).join('');
   const priceFrom = (value) => `${C.services.pricePrefix} ${money(value)}`;
+  // Множина за правилами української: 1 послуга, 2 послуги, 5 послуг
+  const pluralRules = new Intl.PluralRules(C.locale);
+  const plural = (count, forms) => `${numberFormat.format(count)} ${forms[pluralRules.select(count)] || forms.many}`;
 
   function picture(src, alt, width, height, className) {
-    // SVG-заглушки получают класс, чтобы дизайн мог их тонировать; настоящие фото не тонируются
+    // SVG-заглушки отримують клас, щоб дизайн міг їх тонувати; справжні фото не тонуються
     const placeholder = src.endsWith('.svg') ? ' is-placeholder' : '';
     return h('span', { class: `media${placeholder} ${className || ''}`.trim() },
       h('img', { src: asset(src), alt, width, height, loading: 'lazy', decoding: 'async' }));
@@ -67,12 +77,16 @@
 
   const prefill = (detail) => document.dispatchEvent(new CustomEvent('demo:prefill', { detail }));
 
-  /* ---------- Статичная разметка (шапка, hero) синхронизируется с content.js ---------- */
+  /* ---------- Статична розмітка (шапка, hero) синхронізується з content.js ---------- */
 
   function bindStatic() {
     document.querySelectorAll('[data-text]').forEach((el) => {
       const value = lookup(el.dataset.text);
       if (typeof value === 'string' && el.textContent !== value) el.textContent = value;
+    });
+    document.querySelectorAll('[data-aria-label]').forEach((el) => {
+      const value = lookup(el.dataset.ariaLabel);
+      if (typeof value === 'string') el.setAttribute('aria-label', value);
     });
     document.querySelectorAll('[data-tel]').forEach((el) => el.setAttribute('href', C.contacts.phoneHref || STUB));
     document.querySelectorAll('[data-src]').forEach((el) => {
@@ -89,7 +103,7 @@
     if (!C.demo.showBanner) document.querySelectorAll('[data-banner]').forEach((el) => el.remove());
   }
 
-  /* ---------- Секции ---------- */
+  /* ---------- Секції ---------- */
 
   function renderAdvantages(root) {
     root.append(h('div', { class: 'container' },
@@ -105,7 +119,8 @@
         h('li', { class: 'service', 'data-reveal': true },
           h('h3', { class: 'service-name' }, s.name),
           h('p', { class: 'service-text' }, s.text),
-          h('p', { class: 'service-price' }, priceFrom(s.price)),
+          h('p', { class: 'service-price' }, priceFrom(s.price),
+            h('span', { class: 'price-note' }, [s.priceNote, C.services.estimateTag].filter(Boolean).join(' · '))),
           h('button', { type: 'button', class: 'btn btn--ghost service-btn', 'aria-label': `${C.ui.book}: ${s.name}`, onclick: () => prefill({ serviceId: s.id }) }, C.ui.book))))));
   }
 
@@ -115,7 +130,9 @@
     const chosen = C.services.items.filter((s) => serviceIds.includes(s.id));
     const low = chosen.reduce((sum, s) => sum + s.price, 0) * carClass.coefficient;
     const round = (v) => Math.round(v / cfg.roundTo) * cfg.roundTo;
-    const range = `${cfg.resultPrefix} ${round(low).toLocaleString('ru-RU')} ${cfg.resultTo} ${money(round(low * cfg.upperFactor))}`;
+    const range = cfg.resultText
+      .replace('{from}', numberFormat.format(round(low)))
+      .replace('{to}', money(round(low * cfg.upperFactor)));
     return { carClass, chosen, range };
   }
 
@@ -148,6 +165,7 @@
       h('h3', { class: 'calc-result-title', tabindex: '-1' }, cfg.resultTitle),
       h('p', { class: 'calc-sum' }, data.range),
       h('p', { class: 'calc-disclaimer' }, cfg.disclaimer),
+      h('p', { class: 'calc-hint' }, cfg.chosenText.replace('{count}', plural(data.chosen.length, C.plurals.service))),
       h('ul', { class: 'calc-summary' },
         h('li', {}, h('span', {}, data.carClass.name)),
         data.chosen.map((s) => h('li', {}, h('span', {}, s.name), h('span', {}, priceFrom(s.price))))),
@@ -231,6 +249,20 @@
           h('p', {}, step.text))))));
   }
 
+  function renderPayment(root) {
+    const cfg = C.payment;
+    root.append(h('div', { class: 'container' },
+      sectionHead(cfg, root.id),
+      h('ul', { class: 'payment-list' }, cfg.items.map((item) =>
+        h('li', { class: 'payment-item', 'data-reveal': true },
+          icon(item.icon, 'payment-icon'),
+          h('div', {}, h('h3', {}, item.title), h('p', {}, item.text))))),
+      h('div', { class: 'parts', 'data-reveal': true },
+        h('h3', {}, cfg.parts.title),
+        h('p', {}, cfg.parts.text)),
+      h('p', { class: 'sample-note' }, cfg.sampleNote)));
+  }
+
   function buildCompare(cfg) {
     const box = h('div', { class: 'compare' });
     const range = h('input', {
@@ -270,7 +302,7 @@
           h('p', { class: 'review-author' }, h('strong', {}, r.name), h('span', {}, `${r.car} · ${cfg.sampleTag}`)))))));
   }
 
-  // Если список прокручивается по горизонтали, он должен быть доступен с клавиатуры
+  // Якщо список прокручується по горизонталі, він має бути доступний з клавіатури
   function initScrollers() {
     document.querySelectorAll('.reviews-list').forEach((list) => {
       const update = () => {
@@ -292,7 +324,7 @@
           h('div', { class: 'member-info' },
             h('h3', {}, m.name),
             h('p', { class: 'member-role' }, m.role),
-            h('p', { class: 'member-exp' }, `${cfg.experienceLabel}: ${m.experience}`)))))));
+            h('p', { class: 'member-exp' }, `${cfg.experienceLabel}: ${plural(m.years, C.plurals.year)}`)))))));
   }
 
   function faqItem(item, i) {
@@ -318,30 +350,43 @@
 
   /* ---------- Форма ---------- */
 
-  // Возвращает 10 цифр номера без кода страны
-  function phoneDigits(value) {
-    const all = value.replace(/\D/g, '');
-    const hasPrefix = value.trim().startsWith('+7') || /^[78]/.test(all);
-    return { national: (hasPrefix ? all.slice(1) : all).slice(0, 10), touched: all.length > 0 };
+  // Розбирає введений номер: +380XXXXXXXXX, 380…, 0XXXXXXXXX або без коду. Повертає цифри після +380
+  function parsePhone(value) {
+    const text = value.trim();
+    const all = text.replace(/\D/g, '');
+    if (!all) return { national: '', foreign: false, touched: false };
+    if (all.startsWith('380')) return { national: all.slice(3, 12), foreign: false, touched: true };
+    if ('380'.startsWith(all)) return { national: '', foreign: false, touched: true, typingPrefix: all }; // ще вводять код країни
+    if (all.startsWith('0')) return { national: all.slice(1, 10), foreign: false, touched: true };
+    // Номер з іншим кодом країни не підганяємо під +380: він просто не пройде перевірку
+    if (text.startsWith('+')) return { national: all.slice(0, 15), foreign: true, touched: true };
+    return { national: all.slice(0, 9), foreign: false, touched: true };
   }
 
   function formatPhone(value) {
-    const { national: d, touched } = phoneDigits(value);
+    const { national: d, foreign, touched, typingPrefix } = parsePhone(value);
     if (!touched) return '';
-    const parts = [
-      '+7',
-      d.length ? ` (${d.slice(0, 3)}` : '',
-      d.length > 3 ? `) ${d.slice(3, 6)}` : '',
-      d.length > 6 ? `-${d.slice(6, 8)}` : '',
-      d.length > 8 ? `-${d.slice(8, 10)}` : '',
-    ];
-    return parts.join('');
+    if (typingPrefix) return `+${typingPrefix}`; // «+3», «+38»: не добудовуємо префікс, поки його вводять
+    if (foreign) return `+${d}`;
+    return [
+      '+380',
+      d.length ? ` ${d.slice(0, 2)}` : '',
+      d.length > 2 ? ` ${d.slice(2, 5)}` : '',
+      d.length > 5 ? ` ${d.slice(5, 7)}` : '',
+      d.length > 7 ? ` ${d.slice(7, 9)}` : '',
+    ].join('');
   }
 
-  const isValidPhone = (value) => /^[3489]\d{9}$/.test(phoneDigits(value).national);
+  // Мобільні коди (39, 50, 63, 66, 67, 68, 73, 9X) і міські номери: дев’ять цифр після +380
+  const isValidPhone = (value) => {
+    const { national, foreign } = parsePhone(value);
+    return !foreign && /^([3-6]\d|73|9\d)\d{7}$/.test(national);
+  };
 
-  // Маска +7 с сохранением позиции курсора при правке в середине номера
-  function applyMask(input) {
+  // Маска +380 зі збереженням позиції курсора. Стирання останньої цифри прибирає й префікс
+  function applyMask(input, event) {
+    const erasing = event && /^delete/.test(event.inputType || '');
+    if (erasing && !parsePhone(input.value).national) { input.value = ''; return; }
     const caret = input.selectionStart;
     const atEnd = caret === input.value.length;
     const digitsBefore = input.value.slice(0, caret).replace(/\D/g, '').length;
@@ -385,7 +430,7 @@
     };
   }
 
-  // Блок «Ваш расчёт» над полями формы
+  // Блок «Ваш розрахунок» над полями форми
   function calcAttachment() {
     let value = '';
     const text = h('p', {});
@@ -419,7 +464,7 @@
       field('f-comment', cfg.comment, controls.comment, cfg.optional),
       failure, submit);
 
-    phone.addEventListener('input', () => { applyMask(phone); if (isValidPhone(phone.value)) setError(phone, ''); });
+    phone.addEventListener('input', (event) => { applyMask(phone, event); if (isValidPhone(phone.value)) setError(phone, ''); });
     name.addEventListener('input', () => { if (name.value.trim()) setError(name, ''); });
 
     function validate() {
@@ -455,7 +500,7 @@
       failure.replaceChildren();
       const invalid = validate();
       if (invalid) { invalid.focus(); return; }
-      // Демо: данные никуда не уходят и не сохраняются. Отправку даёт shared/send-netlify.js
+      // Демо: дані нікуди не надсилаються й не зберігаються. Відправлення дає shared/send-netlify.js
       if (!window.SITE_SEND) { showResult(cfg.demoMessage); return; }
       submit.disabled = true;
       submit.textContent = cfg.sending;
@@ -463,7 +508,7 @@
         await window.SITE_SEND(form, { design: document.body.dataset.variant || '', calculation: calc.get() });
         showResult(cfg.success);
       } catch (error) {
-        console.error('Не удалось отправить заявку:', error);
+        console.error('Не вдалося надіслати заявку:', error);
         showFailure();
       } finally {
         submit.disabled = false;
@@ -486,7 +531,39 @@
       h('div', { class: 'form-box' }, form, success)));
   }
 
-  /* ---------- Контакты и футер ---------- */
+  /* ---------- Контакти, карта й футер ---------- */
+
+  const MESSENGER_KEYS = ['telegram', 'viber', 'whatsapp', 'instagram'];
+
+  function messengerLink(key, className) {
+    const href = C.contacts.messengers[key];
+    return h('a', { class: className, href: href || STUB, target: href ? '_blank' : null, rel: href ? 'noopener' : null }, C.messengerNames[key]);
+  }
+
+  // Позначка «Зараз відчинено / зачинено» за київським часом
+  function isOpenNow(now) {
+    const { timeZone, days } = C.contacts.schedule;
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now);
+    const get = (type) => parts.find((part) => part.type === type).value;
+    const dayIndex = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }[get('weekday')];
+    const range = days[dayIndex];
+    if (!range) return false;
+    const minutes = Number(get('hour')) * 60 + Number(get('minute'));
+    return minutes >= range[0] * 60 && minutes < range[1] * 60;
+  }
+
+  function paintOpenBadges() {
+    const open = isOpenNow(new Date());
+    document.querySelectorAll('[data-open-badge]').forEach((el) => {
+      el.textContent = open ? C.openBadge.open : C.openBadge.closed;
+      el.classList.toggle('is-open', open);
+    });
+  }
+
+  function initOpenBadges() {
+    paintOpenBadges();
+    window.setInterval(paintOpenBadges, 60000);
+  }
 
   function renderContacts(root) {
     const cfg = C.contactsSection;
@@ -499,25 +576,73 @@
           h('dl', {},
             row(cfg.addressLabel, `${info.city}, ${info.address}`),
             row(cfg.phoneLabel, h('a', { href: info.phoneHref || STUB }, info.phone)),
-            row(cfg.hoursLabel, info.hours)),
+            row(cfg.emailLabel, h('a', { href: `mailto:${info.email}` }, info.email)),
+            row(cfg.hoursLabel, h('span', {}, info.hours, ' ', h('span', { class: 'open-badge', 'data-open-badge': true })))),
+          h('p', { class: 'contacts-label' }, cfg.messengersLabel),
           h('div', { class: 'contacts-actions' },
-            h('a', { class: 'btn btn--primary', href: info.whatsapp || STUB, target: info.whatsapp ? '_blank' : null, rel: info.whatsapp ? 'noopener' : null }, cfg.whatsapp),
+            MESSENGER_KEYS.map((key) => messengerLink(key, key === 'telegram' ? 'btn btn--primary' : 'btn btn--ghost')),
             h('a', { class: 'btn btn--ghost', href: info.phoneHref || STUB, 'data-call': 'duplicate' }, C.ui.call))),
         renderMap())));
   }
 
-  // Без mapQuery в content.js показывается заглушка и нет запросов к Яндексу
+  /* Leaflet лежить у shared/vendor і вантажиться лише коли карта наближається до екрана */
+  const LEAFLET_DIR = '/shared/vendor/leaflet/';
+  const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  let leafletPromise = null;
+
+  function loadLeaflet() {
+    if (leafletPromise) return leafletPromise;
+    leafletPromise = new Promise((resolve, reject) => {
+      const script = h('script', { src: `${LEAFLET_DIR}leaflet.js` });
+      script.addEventListener('load', () => (window.L ? resolve(window.L) : reject(new Error('Leaflet не ініціалізовано'))));
+      script.addEventListener('error', () => reject(new Error('Не вдалося завантажити Leaflet')));
+      document.head.append(h('link', { rel: 'stylesheet', href: `${LEAFLET_DIR}leaflet.css` }), script);
+    });
+    return leafletPromise;
+  }
+
+  function mountMap(box, canvas, fallback) {
+    const cfg = C.contactsSection;
+    const { lat, lng, zoom } = cfg.map;
+    loadLeaflet().then((L) => {
+      canvas.hidden = false;
+      const map = L.map(canvas, {
+        center: [lat, lng], zoom, zoomControl: false, attributionControl: false, scrollWheelZoom: false, dragging: !L.Browser.mobile, tap: false,
+      });
+      L.control.zoom({ zoomInTitle: cfg.zoomIn, zoomOutTitle: cfg.zoomOut }).addTo(map);
+      L.tileLayer(TILES, { maxZoom: 19 }).addTo(map);
+      const credit = h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, cfg.attribution);
+      L.control.attribution({ prefix: false }).addAttribution(credit.outerHTML).addTo(map);
+      L.marker([lat, lng], {
+        keyboard: false,
+        icon: L.divIcon({ className: 'map-pin', html: '<span></span>', iconSize: [30, 38], iconAnchor: [15, 38] }),
+      }).addTo(map);
+      box.classList.add('is-ready');
+      window.setTimeout(() => map.invalidateSize(), 0);
+    }).catch((error) => {
+      console.error('Карту не завантажено:', error);
+      fallback.append(h('span', { class: 'map-fallback-note' }, cfg.mapFallback));
+    });
+  }
+
   function renderMap() {
     const cfg = C.contactsSection;
-    if (!cfg.mapQuery) {
-      return h('div', { class: 'map-wrap', 'data-reveal': true }, h('div', { class: 'map' }, h('p', { class: 'map-fallback' }, cfg.mapPlaceholder)));
+    const { lat, lng } = cfg.map;
+    const fallback = h('p', { class: 'map-fallback' }, h('span', {}, `${C.contacts.city}, ${C.contacts.address}`));
+    const canvas = h('div', { class: 'map-canvas', role: 'region', 'aria-label': cfg.mapTitle, hidden: true });
+    const box = h('div', { class: 'map' }, fallback, canvas);
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        mountMap(box, canvas, fallback);
+      }, { rootMargin: '300px 0px' });
+      observer.observe(box);
+    } else {
+      window.addEventListener('load', () => mountMap(box, canvas, fallback), { once: true });
     }
-    const query = encodeURIComponent(cfg.mapQuery);
-    return h('div', { class: 'map-wrap', 'data-reveal': true },
-      h('div', { class: 'map' },
-        h('p', { class: 'map-fallback' }, cfg.mapFallback),
-        h('iframe', { src: `https://yandex.ru/map-widget/v1/?text=${query}&z=16`, title: cfg.mapTitle, loading: 'lazy', allowfullscreen: true })),
-      h('a', { class: 'map-link', href: `https://yandex.ru/maps/?text=${query}`, target: '_blank', rel: 'noopener' }, cfg.route));
+    return h('div', { class: 'map-wrap', 'data-reveal': true }, box,
+      h('a', { class: 'map-link', href: `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, target: '_blank', rel: 'noopener' }, cfg.route));
   }
 
   function renderFooter(root) {
@@ -527,8 +652,24 @@
       h('address', {},
         h('span', {}, `${info.city}, ${info.address}`),
         h('a', { href: info.phoneHref || STUB }, info.phone),
+        h('a', { href: `mailto:${info.email}` }, info.email),
         h('span', {}, info.hours)),
-      h('p', { class: 'footer-note' }, C.footer.note)));
+      h('nav', { class: 'footer-legal', 'aria-label': C.footer.legalLabel },
+        C.footer.links.map((link) => h('a', { href: link.href }, link.text))),
+      h('p', { class: 'footer-note' }, C.footer.note),
+      h('p', { class: 'footer-requisites' }, C.footer.requisites)));
+  }
+
+  // Сторінки-заглушки правової частини (/privacy/, /offer/, /terms/)
+  function renderLegal(root) {
+    const page = C.legal.pages[root.dataset.page];
+    if (!page) return;
+    document.title = `${page.title} · ${C.contacts.name}`;
+    root.append(h('div', { class: 'container legal' },
+      h('h1', { id: 'legal-title' }, page.title),
+      h('p', {}, page.text),
+      h('p', { class: 'legal-note' }, C.legal.stubNote),
+      h('a', { class: 'btn btn--ghost', href: '/' }, C.legal.back)));
   }
 
   function renderPicker(root) {
@@ -545,6 +686,8 @@
 
   const RENDERERS = {
     advantages: renderAdvantages,
+    payment: renderPayment,
+    legal: renderLegal,
     services: renderServices,
     calculator: renderCalculator,
     process: renderProcess,
@@ -558,7 +701,7 @@
     picker: renderPicker,
   };
 
-  /* ---------- Меню, появление, нижняя панель ---------- */
+  /* ---------- Меню, поява блоків, нижня панель ---------- */
 
   function initMenu() {
     const toggle = document.querySelector('[data-menu-open]');
@@ -602,7 +745,7 @@
     });
   }
 
-  // Прячем нижнюю панель, пока открыта клавиатура
+  // Ховаємо нижню панель, поки відкрита клавіатура
   function initMobileBar() {
     const bar = document.querySelector('.mobile-bar');
     if (!bar) return;
@@ -611,14 +754,14 @@
     document.addEventListener('focusout', () => bar.classList.remove('is-hidden'));
   }
 
-  /* ---------- Кнопки «Позвонить»: на компьютере ведут в WhatsApp ---------- */
+  /* ---------- Кнопки «Зателефонувати»: на комп’ютері ведуть у месенджер ---------- */
 
   const MOUSE_QUERY = '(hover: hover) and (pointer: fine)';
 
   function isDesktop() {
     const ua = navigator.userAgent;
     const isMobileUa = /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|Kindle|Opera Mini|IEMobile/i.test(ua);
-    // iPad с iPadOS представляется как Mac, отличаем его по сенсорному экрану
+    // iPad з iPadOS видає себе за Mac, відрізняємо його за сенсорним екраном
     const isIpad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
     return window.matchMedia(MOUSE_QUERY).matches && !isMobileUa && !isIpad;
   }
@@ -627,8 +770,9 @@
     const desktop = isDesktop();
     document.querySelectorAll('[data-call]').forEach((el) => {
       const label = el.querySelector('span') || el;
-      label.textContent = desktop ? C.ui.callDesktop : C.ui.call;
-      const target = desktop ? C.contacts.whatsapp : C.contacts.phoneHref;
+      const messenger = C.contacts.desktopMessenger;
+      label.textContent = desktop ? C.ui.callDesktop.replace('{name}', C.messengerNames[messenger]) : C.ui.call;
+      const target = desktop ? C.contacts.messengers[messenger] : C.contacts.phoneHref;
       el.setAttribute('href', target || STUB);
       if (desktop && target) {
         el.setAttribute('target', '_blank');
@@ -637,7 +781,7 @@
         el.removeAttribute('target');
         el.removeAttribute('rel');
       }
-      // Рядом уже есть кнопка WhatsApp, вторую такую же не показываем
+      // Поруч уже є кнопки месенджерів, друге таке саме посилання не показуємо
       if (el.dataset.call === 'duplicate') el.hidden = desktop;
     });
   }
@@ -647,7 +791,7 @@
     window.matchMedia(MOUSE_QUERY).addEventListener('change', applyCallMode);
   }
 
-  /* ---------- Плашка с именем из ?for= ---------- */
+  /* ---------- Плашка з імʼям із ?for= ---------- */
 
   function readName() {
     const raw = new URLSearchParams(window.location.search).get(C.demo.nameParam) || '';
@@ -660,12 +804,12 @@
       banner.classList.toggle('has-name', Boolean(name));
       banner.querySelector('[data-banner-text]').textContent = name ? C.demo.forText : C.demo.bannerText;
       const strong = banner.querySelector('[data-banner-name]');
-      strong.textContent = name; // только textContent: имя приходит из адреса
+      strong.textContent = name; // лише textContent: імʼя приходить з адреси
       strong.hidden = !name;
     });
   }
 
-  // Переносим ?for= на внутренние ссылки между страницами
+  // Переносимо ?for= на внутрішні посилання між сторінками
   function keepName(name) {
     if (!name) return;
     document.querySelectorAll('a[href^="/"]').forEach((link) => {
@@ -675,7 +819,7 @@
     });
   }
 
-  /* ---------- Окно вместо звонка и чата ---------- */
+  /* ---------- Вікно замість дзвінка та месенджера ---------- */
 
   function initStub() {
     const dialog = h('dialog', { class: 'stub', 'aria-labelledby': 'stub-text' },
@@ -699,7 +843,7 @@
       try {
         render(root);
       } catch (error) {
-        console.error(`Секция «${root.dataset.render}» не отрисована:`, error);
+        console.error(`Секцію «${root.dataset.render}» не відображено:`, error);
       }
     });
     initMenu();
@@ -707,11 +851,12 @@
     initMobileBar();
     initScrollers();
     initCallButtons();
+    initOpenBadges();
     initStub();
     const name = readName();
     initBanner(name);
     keepName(name);
-    // Ссылка вида /navy/#zapis: после отрисовки секций повторяем прокрутку
+    // Посилання виду /navy/#zapis: після відображення секцій повторюємо прокручування
     const target = window.location.hash && document.getElementById(window.location.hash.slice(1));
     if (target) target.scrollIntoView();
   }

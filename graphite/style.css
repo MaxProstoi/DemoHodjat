@@ -8,7 +8,7 @@
   --tint: rgba(201, 162, 75, .55);
   --radius: 6px; --header-h: 68px;
   --space-section: clamp(64px, 9vw, 128px);
-  --font-head: 'Playfair Display', Georgia, serif;
+  --font-head: 'Playfair Display', 'Inter', Georgia, serif;
   --font-body: 'Inter', system-ui, sans-serif;
   color-scheme: dark;
 }
@@ -48,7 +48,7 @@
 
 /* Услуги: карточки в тонкой золотой рамке */
 @media (min-width: 640px) { .services-list { grid-template-columns: repeat(2, 1fr); gap: 20px; } }
-@media (min-width: 1100px) { .services-list { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 1280px) { .services-list { grid-template-columns: repeat(5, 1fr); } }
 .service { display: flex; flex-direction: column; gap: 12px; padding: 26px 22px 22px; background: var(--card); border: 1px solid rgba(201, 162, 75, .38); border-radius: var(--radius); }
 .service.reveal.is-visible { transition: opacity .7s ease var(--delay, 0ms), transform .3s ease, box-shadow .3s, border-color .3s; }
 .service:hover, .service.reveal.is-visible:hover { transform: translateY(-5px); border-color: var(--accent); box-shadow: 0 18px 40px -22px rgba(201, 162, 75, .55); }
